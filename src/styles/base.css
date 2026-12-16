@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #202124;
+  background: #fff;
+  font-synthesis: none;
+  --text: #202124;
+  --muted: #5f6368;
+  --line: #dadce0;
+  --surface: #f8f9fa;
+  --blue: #4285f4;
+  --red: #ea4335;
+  --yellow: #fbbc05;
+  --green: #34a853;
+  --action: #1558d6;
+  --action-hover: #174bb0;
+  --error: #a62222;
+  --bound: 1168px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+main { flex: 1; }
+h1, h2, p, figure { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+img, video { display: block; max-width: 100%; }
+a { color: var(--action); }
+:focus-visible { outline: 3px solid #245dd4; outline-offset: 3px; }
+[tabindex="-1"]:focus { outline: none; }
+
+.bound {
+  width: min(100%, var(--bound));
+  margin-inline: auto;
+  padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+}
+
+.icon-library { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+@media (min-width: 740px) {
+  .bound { padding-inline: max(36px, env(safe-area-inset-left)) max(36px, env(safe-area-inset-right)); }
+}

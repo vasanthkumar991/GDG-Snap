@@ -1,0 +1,18 @@
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shutter { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pop {
+  from { opacity: .65; transform: scale(.87); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .screen:not([hidden]) { animation: screen-in 175ms ease-out; }
+  .button { transition: background-color 145ms ease, transform 145ms ease; }
+  .button:active:not(:disabled) { transform: translateY(1px); }
+  .spinner { animation: spin 750ms linear infinite; }
+  .viewfinder.shutter::after { animation: shutter 160ms ease-out both; }
+  .countdown:not([hidden]), .success-badge { animation: pop 180ms ease-out; }
+}

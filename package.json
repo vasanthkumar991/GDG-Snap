@@ -1,0 +1,26 @@
+{
+  "name": "gdg-snap",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.js",
+    "test:browser": "node --test tests/browser.spec.js"
+  },
+  "dependencies": {
+    "googleapis": "^191.0.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1",
+    "vite": "^7.3.8"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

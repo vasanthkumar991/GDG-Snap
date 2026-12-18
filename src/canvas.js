@@ -1,4 +1,11 @@
-const assetCache = new Map();
+import { limits } from './config.js';
+import coverage from './google-sans-coverage.json';
+import { inverse, project, quadSize, rectangleToQuad, validQuad } from './perspective.js';
+
+const fontFamily = 'Google Sans';
+const fontWeight = 700;
+export const nameLayout = { paddingX: 0.085, paddingY: 0.23, minimumHeight: 9, color: [32, 33, 36] };
+let fontPromise;
 
 export function loadImage(src) {
   const image = new Image();
@@ -9,166 +16,169 @@ export function loadImage(src) {
   });
 }
 
-function loadAsset(path, loader) {
-  if (!assetCache.has(path)) {
-    assetCache.set(path, loader().catch(error => {
-      assetCache.delete(path);
-      throw error;
-    }));
-  }
-  return assetCache.get(path);
-}
-
-export function loadFrame(config) {
-  return loadAsset(config.asset, () => loadImage(config.asset));
-}
-
-async function loadNameFont(config, name) {
-  if (config.asset) {
-    await loadAsset(config.asset, async () => {
-      const face = new FontFace(config.family, 'url(' + JSON.stringify(config.asset) + ')', { weight: String(config.weight) });
-      document.fonts.add(await face.load());
-    });
-  }
-  await document.fonts?.load(font(config, config.maxSize), name);
-}
-
 export function canvasToPng(canvas) {
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => {
       if (blob?.size) resolve(blob);
-      else reject(new Error('The PNG could not be created. Please try again.'));
+      else reject(new Error('This device could not create the full-resolution PNG.'));
     }, 'image/png');
   });
 }
 
-const offsets = { left: 0, top: 0, start: 0, center: 0.5, right: 1, bottom: 1, end: 1 };
-
-export function contain(width, height, area) {
-  const scale = Math.min(area.width / width, area.height / height);
-  const fittedWidth = width * scale;
-  const fittedHeight = height * scale;
-  return {
-    x: area.x + (area.width - fittedWidth) * (offsets[area.alignX] ?? 0.5),
-    y: area.y + (area.height - fittedHeight) * (offsets[area.alignY] ?? 0.5),
-    width: fittedWidth,
-    height: fittedHeight,
-  };
+export async function loadNameFont(name) {
+  const unsupported = Array.from(name).find(character => {
+    const point = character.codePointAt(0);
+    return point !== 0x200c && point !== 0x200d && !coverage.some(([start, end]) => point >= start && point <= end);
+  });
+  if (unsupported) throw new Error('Google Sans does not support “' + unsupported + '”. Enter an alternate spelling to personalize the photo.');
+  fontPromise ??= Promise.resolve().then(async () => {
+    const face = new FontFace(fontFamily, 'url("/fonts/google-sans.woff2") format("woff2")', { weight: '400 700' });
+    document.fonts.add(await face.load());
+    return face;
+  }).catch(() => {
+    fontPromise = null;
+    throw new Error('Google Sans could not load. Check your connection and try again.');
+  });
+  let timeout;
+  try {
+    const face = await Promise.race([fontPromise, new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('Google Sans is still loading. Check your connection and try again.')), 8000);
+    })]);
+    const loaded = await document.fonts.load(fontWeight + ' 24px "' + fontFamily + '"', name);
+    if (face.status !== 'loaded' || !loaded.includes(face)) throw new Error('Google Sans could not be verified.');
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
-function font(config, size) {
-  const family = config.asset ? JSON.stringify(config.family) : config.family;
-  return [config.weight, size + 'px', family].join(' ');
-}
-
-function textMetrics(context, text, size) {
-  const metrics = context.measureText(text);
-  const left = Math.max(0, metrics.actualBoundingBoxLeft ?? 0);
-  return {
-    left,
-    width: left + Math.max(metrics.width, metrics.actualBoundingBoxRight ?? 0),
-    ascent: Math.max(0, metrics.actualBoundingBoxAscent ?? size),
-    descent: Math.max(0, metrics.actualBoundingBoxDescent ?? 0),
-  };
-}
-
-function wrapName(context, text, size, width) {
-  const lines = [];
-  const segmenter = typeof Intl.Segmenter === 'function' && new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  let line = '';
-  for (const word of text.split(' ')) {
-    const joined = line ? line + ' ' + word : word;
-    if (textMetrics(context, joined, size).width <= width) {
-      line = joined;
-      continue;
+function fitName(context, name, width, height, minSize) {
+  let low = minSize;
+  let high = Math.ceil(height * 1.75);
+  let result;
+  while (low <= high) {
+    const size = Math.floor((low + high) / 2);
+    const font = fontWeight + ' ' + size + 'px "' + fontFamily + '"';
+    context.font = font;
+    const metrics = context.measureText(name);
+    const left = metrics.actualBoundingBoxLeft;
+    const inkWidth = left + metrics.actualBoundingBoxRight;
+    const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+    if (inkWidth > 0 && inkHeight > 0 && inkWidth <= width && inkHeight <= height) {
+      result = { font, inkWidth, inkHeight, left, ascent: metrics.actualBoundingBoxAscent };
+      low = size + 1;
+    } else {
+      high = size - 1;
     }
-    if (line) lines.push(line);
-    line = '';
-    const letters = segmenter ? Array.from(segmenter.segment(word), part => part.segment) : Array.from(word);
-    for (const letter of letters) {
-      if (line && textMetrics(context, line + letter, size).width > width) {
-        lines.push(line);
-        line = '';
+  }
+  if (!result) throw new Error('This name will not fit legibly. Adjust the corners or edit the name.');
+  return result;
+}
+
+function makeNameLayer(name, size, ratio, layout) {
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 2400 / Math.max(size.width, size.height, size.width / ratio));
+  canvas.width = Math.max(16, Math.round(size.width * scale));
+  canvas.height = Math.min(2400, Math.max(12, Math.round(canvas.width / ratio)));
+  try {
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const width = canvas.width * (1 - 2 * layout.paddingX);
+    const height = canvas.height * (1 - 2 * layout.paddingY);
+    context.textBaseline = 'alphabetic';
+    context.textAlign = 'center';
+    context.direction = 'ltr';
+    // Canvas direction controls neutral punctuation and the base level for mixed-script names.
+    const bidi = name.match(/\p{L}/u)?.[0] ?? '';
+    if (/[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(bidi)) context.direction = 'rtl';
+    const minSize = Math.max(8, Math.ceil(layout.minimumHeight * canvas.height / size.height));
+    const metrics = fitName(context, name, width, height, minSize);
+    context.font = metrics.font;
+    context.fillStyle = 'rgb(' + layout.color.join(',') + ')';
+    const centerX = (canvas.width - metrics.inkWidth) / 2 + metrics.left;
+    const baseline = (canvas.height - metrics.inkHeight) / 2 + metrics.ascent;
+    context.fillText(name, centerX, baseline);
+    return context.getImageData(0, 0, canvas.width, canvas.height);
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+function compositeLayer(context, bounds, transform, layer, color) {
+  const { width, height, data } = layer;
+  const [a, b, c, d, e, f, g, h, i] = inverse(transform);
+  const alpha = (x, y) => x < 0 || x >= width || y < 0 || y >= height ? 0 : data[(y * width + x) * 4 + 3];
+  const tile = document.createElement('canvas');
+  tile.width = bounds.right - bounds.left;
+  tile.height = Math.min(96, bounds.bottom - bounds.top);
+  if (!tile.width || !tile.height) return;
+  try {
+    const pixels = tile.getContext('2d');
+    const band = pixels.createImageData(tile.width, tile.height);
+    for (let top = bounds.top; top < bounds.bottom; top += tile.height) {
+      const rows = Math.min(tile.height, bounds.bottom - top);
+      band.data.fill(0);
+      for (let row = 0; row < rows; row++) {
+        const y = top + row + 0.5;
+        for (let col = 0; col < tile.width; col++) {
+          const x = bounds.left + col + 0.5;
+          const w = g * x + h * y + i;
+          const u = (a * x + b * y + c) / w * width - 0.5;
+          const v = (d * x + e * y + f) / w * height - 0.5;
+          if (u < -0.5 || v < -0.5 || u >= width - 0.5 || v >= height - 0.5) continue;
+          const ix = Math.floor(u), iy = Math.floor(v);
+          const dx = u - ix, dy = v - iy;
+          // Interpolate only alpha. Ink stays charcoal, including at antialiased edges.
+          const opacity = (alpha(ix, iy) * (1 - dx) + alpha(ix + 1, iy) * dx) * (1 - dy)
+            + (alpha(ix, iy + 1) * (1 - dx) + alpha(ix + 1, iy + 1) * dx) * dy;
+          if (opacity < 0.5) continue;
+          const offset = (row * tile.width + col) * 4;
+          band.data[offset] = color[0];
+          band.data[offset + 1] = color[1];
+          band.data[offset + 2] = color[2];
+          band.data[offset + 3] = opacity;
+        }
       }
-      line += letter;
+      pixels.putImageData(band, 0, 0);
+      context.drawImage(tile, bounds.left, top);
     }
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
-export function fitName(context, name, area) {
-  const minimum = Math.ceil(area.minSize);
-  for (let size = Math.floor(area.maxSize); size >= minimum; size -= 1) {
-    context.font = font(area, size);
-    const metrics = textMetrics(context, name, size);
-    if (metrics.width <= area.width && metrics.ascent + metrics.descent <= area.height) {
-      return { size, height: metrics.ascent + metrics.descent, gap: 0, lines: [{ text: name, ...metrics }] };
-    }
-  }
-
-  const size = minimum;
-  context.font = font(area, size);
-  const gap = Math.ceil(size * 0.2);
-  const lines = wrapName(context, name, size, area.width).map(text => ({ text, ...textMetrics(context, text, size) }));
-  const height = lines.reduce((sum, line) => sum + line.ascent + line.descent, gap * (lines.length - 1));
-  if (!lines.length || height > area.height || lines.some(line => line.width > area.width)) {
-    throw new Error('This name does not fit in the frame. Go back and enter a shorter name.');
-  }
-  return { size, height, gap, lines };
-}
-
-function drawName(context, name, area) {
-  context.textAlign = 'left';
-  context.textBaseline = 'alphabetic';
-  const firstLetter = name.match(/\p{L}/u)?.[0] ?? '';
-  context.direction = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(firstLetter) ? 'rtl' : 'ltr';
-  const { height, gap, lines } = fitName(context, name, area);
-  const align = { left: 0, center: 0.5, right: 1, start: context.direction === 'rtl' ? 1 : 0, end: context.direction === 'rtl' ? 0 : 1 };
-  let top = area.y + (area.height - height) / 2;
-  context.fillStyle = area.color;
-  for (const line of lines) {
-    const x = area.x + (area.width - line.width) * (align[area.align] ?? 0.5) + line.left;
-    context.fillText(line.text, x, top + line.ascent);
-    top += line.ascent + line.descent + gap;
+  } finally {
+    tile.width = tile.height = 0;
   }
 }
 
-export async function composePhoto(source, name, config, limits) {
-  const [frame, photo] = await Promise.all([loadFrame(config), loadImage(source), loadNameFont(config.name, name)]);
-  const width = config.width ?? (config.height ? Math.round(config.height * frame.naturalWidth / frame.naturalHeight) : frame.naturalWidth);
-  const height = config.height ?? Math.round(width * frame.naturalHeight / frame.naturalWidth);
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
-      Math.max(width, height) > limits.canvasEdge || width * height > limits.canvasPixels ||
-      Math.abs(width - height * frame.naturalWidth / frame.naturalHeight) > 1) {
-    throw new Error('The event frame dimensions are unsupported.');
+export function drawProjectedName(context, name, points, imageSize, view, ratio, layout = nameLayout) {
+  if (!validQuad(points, imageSize.width, imageSize.height)) {
+    throw new Error('Select four corners of the strip in order, starting at the top left.');
   }
+  const size = quadSize(points);
+  const renderedPoints = points.map(({ x, y }) => ({ x: x * view.scaleX + view.x, y: y * view.scaleY + view.y }));
+  const transform = rectangleToQuad(renderedPoints);
+  const left = layout.paddingX / 2, top = layout.paddingY / 2;
+  const corners = [{ x: left, y: top }, { x: 1 - left, y: top }, { x: 1 - left, y: 1 - top }, { x: left, y: 1 - top }]
+    .map(point => project(transform, point));
+  const xs = corners.map(p => p.x), ys = corners.map(p => p.y);
+  const bounds = {
+    left: Math.max(0, Math.floor(Math.min(...xs))), right: Math.min(context.canvas.width, Math.ceil(Math.max(...xs))),
+    top: Math.max(0, Math.floor(Math.min(...ys))), bottom: Math.min(context.canvas.height, Math.ceil(Math.max(...ys))),
+  };
+  if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return;
+  const layer = makeNameLayer(name, size, ratio ?? size.width / size.height, layout);
+  compositeLayer(context, bounds, transform, layer, layout.color);
+}
 
-  const fits = area => area.x >= 0 && area.y >= 0 && area.width > 0 && area.height > 0 && area.x + area.width <= width && area.y + area.height <= height;
-  const { photo: area, name: label } = config;
-  const overlap = area.x < label.x + label.width && label.x < area.x + area.width
-    && area.y < label.y + label.height && label.y < area.y + area.height;
-  if (overlap || !fits(area) || !fits(label) || !['underlay', 'overlay'].includes(config.mode)) {
-    throw new Error('The event frame layout needs to be configured.');
+export async function composePhoto(image, name, points, ratio) {
+  const width = image.naturalWidth, height = image.naturalHeight;
+  if (!width || !height || Math.max(width, height) > limits.canvasEdge || width * height > limits.canvasPixels) {
+    throw new Error('This photo is too large for full-resolution export. Retake it or save the original.');
   }
-
+  await loadNameFont(name);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   try {
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('This browser cannot create the event photo.');
-    context.imageSmoothingQuality = 'high';
-    if (config.mode === 'underlay') context.drawImage(frame, 0, 0, width, height);
-    const area = config.photo;
-    if (area.background) {
-      context.fillStyle = area.background;
-      context.fillRect(area.x, area.y, area.width, area.height);
-    }
-    const target = contain(photo.naturalWidth, photo.naturalHeight, area);
-    context.drawImage(photo, target.x, target.y, target.width, target.height);
-    if (config.mode === 'overlay') context.drawImage(frame, 0, 0, width, height);
-    drawName(context, name, config.name);
+    if (!context) throw new Error('This device could not allocate a full-resolution photo.');
+    context.drawImage(image, 0, 0);
+    drawProjectedName(context, name, points, { width, height }, { x: 0, y: 0, scaleX: 1, scaleY: 1 }, ratio);
     return await canvasToPng(canvas);
   } finally {
     canvas.width = canvas.height = 0;

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GDG Snap physical frame calibration</title>
+  <link rel="stylesheet" href="/src/styles/base.css">
+  <style>
+    main { display: grid; gap: 12px; padding-block: 16px; }
+    canvas { max-width: 100%; height: auto; touch-action: none; display: block; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select { min-height: 44px; }
+  </style>
+</head>
+<body>
+  <main class="bound">
+    <h1>Calibrate the physical GDG frame</h1>
+    <p>Choose the actual physical frame photograph. Select the four white-strip corners clockwise from the top left. Outline stable printed graphics in one or more polygons and exclude the opening, surroundings, folds and any moving or obstructed areas. Drag marked corners to refine them.</p>
+    <label>Physical frame photograph <input id="reference" type="file" accept="image/*"></label>
+    <div class="controls">
+      <label>Region <select id="region"><option value="strip">White strip</option><option value="printed">Printed feature polygon</option><option value="exclude">Exclusion polygon</option></select></label>
+      <button id="add" type="button" disabled>Finish polygon</button>
+      <button id="undo" type="button">Undo point</button>
+      <button id="reset" type="button">Reset regions</button>
+      <button id="export" type="button" disabled>Export calibration</button>
+    </div>
+    <p id="status" role="status"></p>
+    <canvas id="preview" width="0" height="0"></canvas>
+    <p>Place the same, unmodified photograph in public/references/frame.jpg and the exported configuration in src/reference-calibration.json. Rebuild after calibration.</p>
+  </main>
+  <script type="module" src="./calibrate.js"></script>
+</body>
+</html>

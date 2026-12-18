@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { png } from './fixtures/png.js';
 import { Readable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
@@ -8,7 +8,7 @@ import { createUploadHandler } from '../api/upload.js';
 import { limits } from '../shared/event.js';
 import { driveError } from '../server/drive.js';
 
-const png = await readFile(new URL('../public/frames/gdg-inauguration-2026-placeholder.png', import.meta.url));
+
 const env = {
   GOOGLE_CLIENT_ID: 'unit-test',
   GOOGLE_CLIENT_SECRET: 'unit-test',

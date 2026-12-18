@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { contain, fitName } from '../src/canvas.js';
+import { inverse, project, rectangleToQuad, validQuad } from '../src/perspective.js';
 import { photoFilename } from '../shared/filename.js';
 import { validCaptureId, validateName } from '../shared/validation.js';
 import { validPng } from '../server/png.js';
 import { limits } from '../shared/event.js';
+import { png } from './fixtures/png.js';
 
 const id = '12345678-1234-4234-8234-123456789abc';
 
@@ -25,40 +25,28 @@ test('filenames preserve Unicode and remove unsafe filesystem characters', () =>
   assert.equal(validCaptureId(id.replace('-4234-', '-5234-')), false);
 });
 
-test('portrait and landscape sources fit without clipping, stretching or mirroring', () => {
-  const area = { x: 75, y: 206, width: 1450, height: 1035 };
-  assert.deepEqual(contain(400, 800, area), { x: 541.25, y: 206, width: 517.5, height: 1035 });
-  assert.deepEqual(contain(2000, 1000, { ...area, alignY: 'end' }), { x: 75, y: 516, width: 1450, height: 725 });
-  assert.deepEqual(contain(1000, 2000, { ...area, alignX: 'start' }), { x: 75, y: 206, width: 517.5, height: 1035 });
+test('projective mapping preserves all corners and round-trips inside the strip', () => {
+  const source = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+  const strip = [{ x: 17, y: 40 }, { x: 269, y: 12 }, { x: 290, y: 80 }, { x: 28, y: 97 }];
+  const matrix = rectangleToQuad(strip);
+  assert.ok(validQuad(strip, 300, 110));
+  source.forEach((point, i) => {
+    const { x, y } = project(matrix, point);
+    assert.ok(Math.hypot(x - strip[i].x, y - strip[i].y) < 1e-9);
+  });
+  const interior = { x: 0.36, y: 0.51 };
+  const roundTrip = project(inverse(matrix), project(matrix, interior));
+  assert.ok(Math.hypot(roundTrip.x - interior.x, roundTrip.y - interior.y) < 1e-9);
+  assert.equal(validQuad(strip.toReversed(), 300, 110), false);
+  assert.equal(validQuad([strip[0], strip[2], strip[1], strip[3]], 300, 110), false);
+  assert.equal(validQuad(strip, 280, 110), false);
 });
 
-test('name fitting shrinks a single line, wraps long names, and rejects impossible layouts', () => {
-  const context = {
-    font: '',
-    measureText(text) {
-      const size = Number(this.font.match(/(\d+)px/)[1]);
-      return { width: Array.from(text).length * size, actualBoundingBoxAscent: size, actualBoundingBoxDescent: 0 };
-    },
-  };
-  const area = { width: 50, height: 35, minSize: 6, maxSize: 18, family: 'sans-serif', weight: 700 };
-  const small = fitName(context, 'Mira', area);
-  assert.equal(small.height, 12);
-  assert.equal(small.lines.length, 1);
-  const wrapped = fitName(context, 'WWW'.repeat(6), area);
-  assert.equal(wrapped.lines.map(line => line.text).join(''), 'WWW'.repeat(6));
-  assert.ok(wrapped.lines.length > 1);
-  assert.ok(wrapped.height <= area.height);
-  assert.ok(wrapped.lines.every(line => line.width <= area.width));
-  assert.throws(() => fitName(context, 'Mira', { ...area, width: 1 }), /does not fit/);
-});
-
-test('server accepts the 1600×1600 PNG and rejects truncated, corrupt or appended data', async () => {
-  const png = await readFile(new URL('../public/frames/gdg-inauguration-2026-placeholder.png', import.meta.url));
-  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1600, 1600]);
+test('server accepts PNG and rejects truncated, corrupt or appended data', () => {
   assert.equal(validPng(png), true);
   assert.equal(validPng(png.subarray(0, png.length - 1)), false);
   assert.equal(validPng(Buffer.concat([png, Buffer.from('content')])), false);
   const corrupt = Buffer.from(png);
-  corrupt[100] ^= 1;
+  corrupt[34] ^= 1;
   assert.equal(validPng(corrupt), false);
 });

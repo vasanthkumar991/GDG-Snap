@@ -17,6 +17,6 @@ export const limits = {
   name: 80,
   sourceBytes: 25 * 1024 * 1024,
   uploadBytes: 4 * 1024 * 1024,
-  canvasEdge: 4096,
-  canvasPixels: 12_000_000,
+  canvasEdge: 8192,
+  canvasPixels: 16_000_000,
 };

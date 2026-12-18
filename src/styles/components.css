@@ -8,7 +8,7 @@
   justify-content: space-between;
   gap: 14px;
 }
-.header-inner { min-height: 68px; }
+.header-inner { min-height: 50px; }
 .brand, .text-button, .icon-button {
   border: 0;
   background: transparent;
@@ -24,9 +24,9 @@
 .header-event { display: flex; gap: 9px; align-items: center; color: var(--muted); font-size: 13px; font-weight: 600; }
 .brand-colors { display: inline-flex; gap: 3px; }
 .brand-colors i { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); }
-.brand-colors i:nth-child(2), .print-back i:nth-child(2) { background: var(--red); }
-.brand-colors i:nth-child(3), .print-back i:nth-child(3) { background: var(--yellow); }
-.brand-colors i:nth-child(4), .print-back i:nth-child(4) { background: var(--green); }
+.brand-colors i:nth-child(2) { background: var(--red); }
+.brand-colors i:nth-child(3) { background: var(--yellow); }
+.brand-colors i:nth-child(4) { background: var(--green); }
 
 .button {
   min-height: 48px;

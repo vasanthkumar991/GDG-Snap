@@ -11,20 +11,14 @@
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.4"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5m6-6-6 6 6 6"/></symbol>
-    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5"/><path d="M4.5 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
-    <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M12 4v16m-4 0h8"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-5 5 6"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5m11-2a8 8 0 0 0-14-5M4 13a8 8 0 0 0 14 5"/></symbol>
     <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M9 2h6m-3 7v4l2 2m4-8 2-2"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M6 11H4v10h16V11h-2"/></symbol>
     <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 19a5 5 0 1 1 .1-10A6 6 0 0 1 19 10a4.5 4.5 0 0 1-.5 9Z"/></symbol>
-    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10Z"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   </svg>
   <header class="site-header">
@@ -38,60 +32,23 @@
   </header>
 
   <main class="bound">
+    <input id="photo-file" type="file" accept="image/*" hidden>
     <section class="screen welcome" id="welcome" aria-labelledby="welcome-title">
-      <div class="welcome-grid">
-        <div class="welcome-copy">
-          <div class="event-meta">
-            <span class="event-tag"><span class="event-dot"></span><span data-event="name">Inauguration 2026</span></span>
-            <time class="event-date" data-event-date datetime="2026-12-19"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><span data-event="dateLabel">19 December 2026</span></time>
-          </div>
-          <h1 id="welcome-title" tabindex="-1">Capture the moment.<br><span>Keep the memory.</span></h1>
-          <p class="welcome-intro">Welcome to the inauguration photo booth. Take a photo, make it yours, and bring a little bit of the day home.</p>
-
-          <form id="name-form" class="welcome-form" novalidate>
-            <label for="participant-name">Your name</label>
-            <div class="input-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><input id="participant-name" name="name" required autocomplete="off" maxlength="240" placeholder="Enter your name" aria-describedby="name-help name-error"></div>
-            <p class="field-hint" id="name-help">Your name will appear on your photo frame.</p>
-            <p class="error" id="name-error" role="alert" hidden></p>
-            <button class="button primary start-button" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg> Get Started <svg class="icon arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-          </form>
-          <button type="button" class="text-button privacy-link" data-privacy><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Photo privacy</button>
-        </div>
-
-        <figure class="showcase" aria-label="Event photo frame preview">
-          <div class="showcase-top"><span><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg> THE PHOTO BOOTH</span><span class="showcase-live" aria-hidden="true"><i></i></span></div>
-          <div class="print-stack" aria-hidden="true">
-            <div class="print-back"><i></i><i></i><i></i><i></i></div>
-            <div class="print-front">
-              <img id="frame-preview" alt="" fetchpriority="high">
-              <div class="print-example" id="print-example"><img src="/images/booth-illustration.jpg" alt="" width="640" height="427"></div>
-              <span class="print-name" id="print-name">Your name here</span>
-            </div>
-          </div>
-          <div class="showcase-sparkle yellow" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg></div>
-          <div class="showcase-sparkle blue" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg></div>
-          <div class="showcase-orbit" aria-hidden="true"></div>
-          <figcaption id="frame-caption">Temporary frame preview</figcaption>
-        </figure>
-      </div>
-
-      <ul class="feature-strip" aria-label="How the photo booth works">
-        <li><span class="feature-icon capture-icon"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg></span><div><strong>Capture</strong><p>Take a photo or choose one you love</p></div></li>
-        <li><span class="feature-icon name-icon"><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg></span><div><strong>Personalize</strong><p>Add your name to the event frame</p></div></li>
-        <li><span class="feature-icon save-icon"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></span><div><strong>Take it with you</strong><p>Download a high-resolution PNG</p></div></li>
-      </ul>
+      <h1 id="welcome-title" tabindex="-1">GDG inauguration photo booth</h1>
+      <p class="welcome-intro">Take a photo with the physical GDG frame and add your name to its white strip.</p>
+      <form id="name-form" class="welcome-form" novalidate>
+        <label for="participant-name">Your name</label>
+        <div class="input-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><input id="participant-name" name="name" required autocomplete="off" maxlength="240" aria-describedby="name-error"></div>
+        <p class="error" id="name-error" role="alert" hidden></p>
+        <div class="button-grid"><button class="button primary start-button" type="submit">Open camera</button><button class="button secondary" id="welcome-upload" type="button">Choose photo</button></div>
+      </form>
+      <button type="button" class="text-button privacy-link" data-privacy>Photo privacy</button>
     </section>
 
     <section class="screen booth-screen" id="camera" aria-labelledby="camera-title" hidden>
-      <button class="button quiet back-button" type="button" id="camera-back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg> Back</button>
-      <div class="stage-heading">
-        <p class="step-label">Capture</p>
-        <h2 id="camera-title" tabindex="-1">Ready for your photo?</h2>
-        <p>Frame yourself or bring your friends into the shot.</p>
-      </div>
+      <div class="camera-top"><button class="button quiet" type="button" id="camera-back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg> Back</button><h2 id="camera-title" tabindex="-1">Camera</h2></div>
       <div class="viewfinder" id="viewfinder" aria-busy="false">
         <video id="camera-video" autoplay muted playsinline hidden aria-label="Live camera preview"></video>
-        <div id="camera-guide" class="camera-guide" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div class="camera-message" id="camera-message">
           <span class="spinner" id="camera-spinner" hidden aria-hidden="true"></span>
           <svg class="icon camera-message-icon" aria-hidden="true"><use href="#i-camera"/></svg>
@@ -107,7 +64,6 @@
       <div class="camera-fallback">
         <button class="text-button" type="button" id="retry-camera" hidden>Try camera again</button>
         <button class="text-button" type="button" id="choose-photo"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Upload a photo</button>
-        <input id="photo-file" type="file" accept="image/*" hidden>
       </div>
       <p id="camera-error" class="error centered" role="alert" hidden></p>
     </section>
@@ -116,35 +72,50 @@
       <div class="photo-layout">
         <div class="photo-stage"><img id="captured-image" alt="Your original photograph"></div>
         <div class="stage-panel">
-          <p class="step-label">Review</p>
-          <h2 id="review-title" tabindex="-1">Like this shot?</h2>
-          <p>Looking good, <strong data-participant></strong>. Check your photo before adding it to the event frame.</p>
-          <div class="action-stack">
-            <button class="button primary" type="button" id="generate-button"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg> <span id="generate-text">Generate My Photo</span><span class="spinner" id="generate-spinner" hidden aria-hidden="true"></span></button>
-            <button class="button secondary" type="button" data-retake><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg> Retake</button>
-          </div>
-          <p class="sr-only" id="generation-status" role="status"></p>
+          <h2 id="review-title" tabindex="-1">Processing photo</h2>
+          <p id="generation-status" role="status"></p>
           <p class="error" id="review-error" role="alert" hidden></p>
+          <button class="button primary" id="review-adjust" data-adjust type="button" hidden>Adjust name placement</button>
+          <button class="button secondary" id="retry-personalize" type="button" hidden>Try personalization again</button>
+          <button class="button secondary" type="button" data-retake>Retake photo</button>
+          <form id="edit-name-form" class="edit-form" hidden novalidate>
+            <label for="edit-name">Your name</label>
+            <input id="edit-name" maxlength="240" aria-describedby="edit-error" required>
+            <p class="error" id="edit-error" role="alert" hidden></p>
+            <button class="button secondary" type="submit">Use this name</button>
+          </form>
+          <a class="text-button" id="save-original" target="_blank" rel="noopener" hidden>Open original photo</a>
         </div>
       </div>
+    </section>
+
+    <section class="screen booth-screen" id="placement" aria-labelledby="placement-title" hidden>
+      <h2 id="placement-title" tabindex="-1">Adjust name placement</h2>
+      <p id="placement-instructions">Tap the white strip’s four corners clockwise from the top left. Use Zoom and Pan for a closer view.</p>
+      <canvas id="placement-canvas" tabindex="0" aria-label="Photo and four corner controls" aria-describedby="placement-instructions placement-status placement-keyboard"></canvas>
+      <p id="placement-keyboard" class="sr-only">Use the arrow keys to move a corner and Enter to place it. After placing four corners, press 1 through 4 to choose a corner to move.</p>
+      <p class="small-note" id="placement-status" role="status"></p>
+      <div class="placement-tools"><label for="placement-zoom">Zoom</label><input id="placement-zoom" type="range" min="1" max="6" step="0.1" value="1"><button class="button secondary" id="placement-pan" type="button" aria-pressed="false">Pan</button></div>
+      <p id="placement-error" class="error" role="alert" hidden></p>
+      <button class="text-button" id="placement-font-retry" type="button" hidden>Retry Google Sans</button>
+      <button class="button primary placement-confirm" id="placement-confirm" type="button" disabled>Confirm placement</button>
+      <div class="button-grid"><button class="button secondary" id="placement-reset" type="button">Reset</button><button class="button secondary" id="placement-edit" type="button">Edit name</button><button class="button secondary" type="button" data-retake>Retake photo</button></div>
     </section>
 
     <section class="screen booth-screen" id="final" aria-labelledby="final-title" hidden>
       <div class="photo-layout">
         <div class="photo-stage"><img id="final-image" alt="Your personalized GDG event photograph"></div>
         <div class="stage-panel">
-          <p class="step-label">Your keepsake</p>
           <h2 id="final-title" tabindex="-1">Your photo is ready.</h2>
-          <p><strong data-participant></strong>, download your full-resolution PNG to keep or share.</p>
-          <p id="placeholder-note" class="small-note">This photo uses the temporary event frame.</p>
           <label class="consent">
             <input id="consent" type="checkbox" aria-describedby="consent-note">
             <span id="consent-copy">I agree to save a copy of my photograph in the official GDG On Campus event memories collection.</span>
           </label>
           <p id="consent-note" class="field-hint">Optional. You can download your photo either way.</p>
           <div class="action-stack">
-            <button class="button primary" type="button" id="download-button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> Download PNG</button>
-            <div class="button-grid"><button class="button secondary" type="button" data-share hidden><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg> Share</button><button class="button secondary" type="button" data-retake><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg> Retake</button></div>
+            <button class="button primary" type="button" id="download-button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> Download photo</button>
+            <div class="button-grid"><button class="button secondary" type="button" data-share hidden><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg> Share photo</button><button class="button secondary" type="button" data-retake><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg> Retake photo</button></div>
+            <button class="button secondary" type="button" data-adjust>Adjust name placement</button>
           </div>
           <p class="error" data-share-error role="status" hidden></p>
         </div>
@@ -155,9 +126,7 @@
       <div class="photo-layout">
         <div class="photo-stage"><img id="complete-image" alt="Your personalized GDG event photograph"></div>
         <div class="stage-panel">
-          <span class="success-badge" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
-          <h2 id="complete-title" tabindex="-1">One moment.<br>One memory.<br>One community.</h2>
-          <p>Thanks for celebrating with us, <strong data-participant></strong>.</p>
+          <h2 id="complete-title" tabindex="-1">Save and share</h2>
           <div class="status-list">
             <div class="status-row"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><div><strong>Device download</strong><p id="download-status" role="status"></p></div></div>
             <div class="status-row"><svg class="icon" aria-hidden="true"><use href="#i-cloud"/></svg><div><strong>Event memories</strong><p id="upload-status" role="status"></p><button class="text-button" id="retry-upload" type="button" hidden>Retry upload</button></div></div>
@@ -184,7 +153,7 @@
     <form method="dialog"><button class="icon-button dialog-close" aria-label="Close privacy notice"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></form>
     <h2 id="privacy-title">Photo privacy</h2>
     <p>Your name and original photo stay in this tab while you create your personalized event photo. Camera access is used for the live preview and a photo you choose to take.</p>
-    <p>If you opt in and click Download, GDG Snap sends the framed photo and your name to the organizers’ private Google Drive collection. Access is limited to authorized event organizers.</p>
+    <p>If you opt in and click Download, GDG Snap sends the personalized PNG and your name to the organizers’ private Google Drive collection. Access is limited to authorized event organizers.</p>
     <p id="privacy-removal"></p>
     <p id="privacy-retention"></p>
   </dialog>

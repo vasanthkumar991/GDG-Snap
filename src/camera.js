@@ -1,3 +1,4 @@
+import { limits } from './config.js';
 import { canvasToPng } from './canvas.js';
 
 function stopTracks(stream) {
@@ -31,7 +32,7 @@ export function createCamera(video, onEnded, devices = navigator.mediaDevices) {
     video.srcObject = null;
   }
 
-  async function start(facing = 'user', deviceId) {
+  async function start(facing = 'environment', deviceId) {
     stop();
     if (!devices?.getUserMedia) throw new DOMException('Camera unavailable', 'UnsupportedError');
 
@@ -67,8 +68,9 @@ export function createCamera(video, onEnded, devices = navigator.mediaDevices) {
         stop();
         onEnded();
       }, { once: true, signal: controller.signal });
-      const other = inputs.find(input => input.deviceId && input.deviceId !== settings.deviceId);
-      return { facing: settings.facingMode ?? facing, deviceId: settings.deviceId, alternative: other?.deviceId };
+      const activeId = settings.deviceId ?? deviceId;
+      const other = inputs.length > 1 && inputs.find(input => input.deviceId && input.deviceId !== activeId);
+      return { facing: settings.facingMode ?? facing, deviceId: activeId, alternative: other?.deviceId };
     } catch (error) {
       if (request === controller) stop();
       throw error;
@@ -109,13 +111,19 @@ function waitForVideo(video, signal) {
   });
 }
 
-export async function capturePhoto(video) {
+export async function capturePhoto(video, onCaptured) {
   if (!video.videoWidth || !video.videoHeight) throw new Error('The camera is still getting ready. Try again.');
+  if (Math.max(video.videoWidth, video.videoHeight) > limits.canvasEdge || video.videoWidth * video.videoHeight > limits.canvasPixels) {
+    throw new Error('This camera resolution is too large for this device. Choose a photo from your gallery.');
+  }
   const canvas = document.createElement('canvas');
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   try {
-    canvas.getContext('2d').drawImage(video, 0, 0);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('This device could not allocate the camera photo.');
+    context.drawImage(video, 0, 0);
+    onCaptured();
     return await canvasToPng(canvas);
   } finally {
     canvas.width = canvas.height = 0;

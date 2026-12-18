@@ -1,6 +1,6 @@
 # GDG Snap
 
-GDG Snap is a mobile-first photo booth for the GDG On Campus Inauguration on 19 December 2026. Participants enter a name, take or choose a photo, and download a personalized PNG. The framed PNG is sent to the organizers’ private Google Drive folder only if the participant consents and clicks Download.
+GDG Snap is a mobile-first photo booth for the GDG On Campus Inauguration on 19 December 2026. Participants enter a name, take or choose a photo, and download a personalized PNG. The personalized PNG is sent to the organizers’ private Google Drive folder only if the participant consents and clicks Download.
 
 ## Run locally
 
@@ -22,19 +22,22 @@ Vite serves the browser workflow. To test both serverless endpoints:
 2. Add the server-only values to the project’s Development environment and run npx vercel env pull .env.local. Alternatively, start with .env.example and set your local values privately.
 3. Run npx vercel dev and open its localhost URL. GET /api/health should return {"ok":true}. Try downloading with consent before adding any credentials and confirm the device download starts while the event collection reports that organizer setup is required. [Vercel CLI development](https://vercel.com/docs/cli/dev)
 
-## Configure the event
+## Calibrate the physical frame
 
-Update shared/event.js for event labels, date, official logo path, privacy contact and retention text. Supply the approved GDG logo as-is in public/logos/ and point event.logo to it. The starter camera icon is the GDG Snap app icon. The welcome sample photo is illustrative. Set privacy.contactEmail, privacy.contactInstructions and privacy.retention using the organizer-approved details.
+The master prompt identifies the raw physical-frame photograph as frame.jpg. The workspace copy is zero bytes. The usable wrong output.webp shows the old application export and an obstructed physical frame. The production application offers manual placement until a reference image and calibration are supplied.
 
-Place the approved high-resolution PNG in public/frames/ and update src/config.js. Set frame.placeholder to false once the artwork is approved. The supplied temporary frame is 1600 × 1600 and is labeled in the welcome screen, final screen and PNG itself.
+1. Use a clear, nearly head-on photo of the physical print, with the complete white strip and enough printed artwork visible on both sides and above and below it.
+2. Start npm run dev and open /tools/calibrate.html. Open the photograph and mark the white strip immediately above GDG INAUGURATION. Click its top-left, top-right, bottom-right and bottom-left corners. Drag the markers to refine the calibration.
+3. Outline stable printed artwork using one or more printed feature polygons. Include the banner and date, border, left and right illustrations, branding and building where visible. Add exclusion polygons for the opening, surroundings, folds, obstructions and unreliable blank areas. Finish each polygon before switching regions.
+4. Copy the same photograph to public/references/frame.jpg and save the exported JSON as src/reference-calibration.json. The JSON stores decoded reference dimensions and normalized polygons. The confidence configuration is in src/reference-config.js. Rebuild and test with different actual participant photos at the venue.
 
-- Use underlay for an opaque PNG with a designated blank photo area. The photo and optional letterbox background are drawn over that rectangle.
-- Use overlay for a PNG with a transparent photo window. The contained photograph is drawn before the frame. Ensure the approved window keeps static decoration outside the photo area.
-- Set the photo and name rectangles in output pixels. Photo alignment accepts start, center and end on each axis. Canvas dimensions default to the PNG’s native size. Custom dimensions preserve the PNG’s aspect ratio. If you change the output size, scale the rectangles to match.
-- Use a local WOFF2 asset and set name.asset, name.family and name.weight if an authorized event font is available. The name engine measures glyphs, reduces the font size and wraps long names within the configured rectangle.
-- Keep frame output within 4,096 pixels per side and 12 million pixels total. The composer preserves the full source image with proportional contain placement. The mirroring effect is limited to the selfie preview.
+The participant UI only requests a reference and initializes OpenCV once a photograph exists. A worker caches masked ORB descriptors at two scales, uses Hamming KNN with a ratio check and one match per captured keypoint, and fits a RANSAC homography. Inlier count, ratio, reprojection error, feature spread, projected geometry and white-strip appearance gate automatic placement. Manual placement shares the projective renderer and works when vision is unavailable.
 
-Supported source files depend on the browser’s image decoders. JPEG, PNG and WebP are the most portable options. The file picker limits inputs to 25 MiB. The download preserves the full composed PNG at the frame’s configured resolution.
+Google Sans is self-hosted in public/fonts with its SIL Open Font License. The WOFF2 is derived from the official Google Fonts Google Sans variable font. The renderer verifies the font is loaded and checks its actual glyph coverage. Names with characters outside that coverage require an alternate spelling. [Google Sans upstream](https://github.com/googlefonts/googlesans)
+
+The picker accepts supported JPEG, PNG, WebP, AVIF and HEIC files up to 25 MiB, depending on the browser decoder. PNG export retains the decoded photo dimensions and adds only the transparent, projectively transformed text layer. Export supports up to 16 megapixels and an 8,192-pixel edge, subject to device canvas limits. If full-resolution export fails, the original can still be opened from the review screen.
+
+Update shared/event.js with the organizer-approved privacy contact and retention text for the optional Drive collection.
 
 ## Google Drive setup
 
@@ -65,35 +68,10 @@ Check the target account’s remaining storage and applicable quotas in Google C
 
 ## Verification
 
-npm test covers name validation, content-preserving sizing, name fitting, PNG validation, upload contract, malformed or oversized requests, missing credentials, simultaneous duplicate requests and temporary Drive failures. API tests inject an isolated storage adapter.
+Run npm test for the Node suite. For production browser checks, install Chromium with npx playwright-core install chromium or point GDG_CHROME_PATH to your installed Chrome or Edge. Then run npm run build and npm run test:browser.
 
-For the browser suite, install the development dependencies and a Playwright Chromium browser, then build and run the suite. To use a locally installed Chrome or Edge instead, set GDG_CHROME_PATH to its executable path.
+The browser suite uses emulated viewports, controlled camera streams, local API handlers and a synthetic pattern to exercise the actual OpenCV worker. It checks that the original-resolution export changes only pixels inside the manually selected strip. An actual venue photograph and physical phones are needed to validate detection and the camera pipeline in the field.
 
-~~~sh
-npx playwright-core install chromium
-npm run build
-npm run test:browser
-~~~
-
-The browser suite serves the production build and serverless handlers on localhost, uses isolated camera and upload fixtures and checks the browser’s emitted downloads. For a launch sign-off, complete the following on the deployed HTTPS URL:
-
-| Check | Expected result |
-| --- | --- |
-| Empty, long and Unicode names | Invalid names show an accessible error, and valid names fit the name area. |
-| Permission granted, denied and no camera | Preview and capture work with permission. A blocked or unavailable camera offers the file picker and retry. |
-| Front and rear cameras, timer and retake | Switch selects the other camera where available. Capture ignores selfie preview mirroring. Retake resets the photo and consent. |
-| Portrait and landscape photos on Android Chrome, iOS Safari, desktop Chrome and Edge | Output keeps the full photo without distortion. Stage controls fit when rotating. The frame exports at its configured resolution. |
-| Download, native share and unsupported share | The correct PNG is requested, native sharing is offered where supported and an Open PNG option permits manual saving. |
-| Decline or grant consent and click Download repeatedly | Declining sends no upload. Granting initiates one tracked upload. |
-| Slow network, temporary failure, permanent failure and session reset | Local download remains usable, the upload has an independent status, retry behavior is bounded and leaving a pending upload requires a choice. |
-| Oversized output and missing credentials | Device PNG remains available and the event collection explains the failure. |
-| Real Drive upload | An organizer verifies the test PNG in the restricted folder and removes the test file. |
-| Deployment and QR code | The HTTPS deployment loads without unexpected console errors, the WAF returns 429 at its configured limit and the printed QR code resolves to production. |
-
-Live Drive storage, deployed Firewall behavior and real-device iOS and Android behavior require the event environment. Use a synthetic test image for the launch verification until the organizer has approved the privacy contact and retention policy.
-
-### Development environment results
-
-- The production build succeeded with the locally available Vite 5.4.21. The npm registry was unreachable from this workspace, so dependency installation and the build with the declared Vite 7 version remain to be checked.
-- Thirteen Node tests passed. Eight browser cases passed in each of Chrome and Edge using controlled camera streams. Separate tests with the browser-provided synthetic camera reproduced intermittent camera startup or reopening failures. Verify physical cameras at the event venue.
-- Live Drive receipts, deployed Vercel Firewall enforcement and physical-phone browser behavior require event credentials and a deployed HTTPS URL.
+- On deployed HTTPS, exercise Android Chrome, Samsung Internet and iOS Safari in portrait and landscape. Test permissions, rear/front preview, timer, gallery, touch corner dragging, zoom/pan, PNG downloads, Open PNG, file sharing and repeated participant sessions.
+- Compare the rendered text to the actual strip on straight, oblique, tilted, close, distant and off-centre venue photos in mixed lighting with different participants. Retake or use manual placement for blurry, obstructed and heavily bent frames. Automatic placement uses a planar transform, so a bent strip or a light, textureless object over it can be ambiguous.
+- Check live consented Drive uploads, Vercel rate limiting and the failure status on a slow connection. Verify that a full-resolution download remains available for failed and oversized backups.

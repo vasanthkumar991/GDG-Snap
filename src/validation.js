@@ -16,7 +16,7 @@ export async function inspectPhoto(file) {
     if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 64_000_000) {
       throw new Error('This photo is too large to decode safely.');
     }
-    return url;
+    return { url, image };
   } catch {
     URL.revokeObjectURL(url);
     throw new Error('This photo could not be opened. Try another photo, preferably a JPEG or PNG.');

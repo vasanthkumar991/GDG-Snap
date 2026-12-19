@@ -59,14 +59,31 @@ export function createUploadHandler(env, store = createDriveStore(env)) {
         inFlight.delete(captureId);
       }
     } catch (error) {
-      const failure = driveError(error);
-      return sendJson(res, failure.status, {
-        status: failure.code === 'configuration_required' ? 'configuration_required' : 'failed',
-        code: failure.code,
-        message: failure.message,
-        retryable: failure.retryable,
-      });
-    }
+  const googleError = error.response?.data?.error;
+
+  console.error('[GDG_UPLOAD_ERROR]', {
+    status: error.response?.status,
+    code: error.code,
+    googleError: typeof googleError === 'string'
+      ? googleError
+      : googleError?.status,
+    reason: googleError?.errors?.[0]?.reason,
+    driveConfigured: driveConfigured(env),
+    rateLimitReady: env.UPLOAD_RATE_LIMIT_READY === '1',
+    environment: env.VERCEL_ENV
+  });
+
+  const failure = driveError(error);
+
+  return sendJson(res, failure.status, {
+    status: failure.code === 'configuration_required'
+      ? 'configuration_required'
+      : 'failed',
+    code: failure.code,
+    message: failure.message,
+    retryable: failure.retryable,
+  });
+}
   };
 }
 

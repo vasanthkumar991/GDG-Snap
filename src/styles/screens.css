@@ -60,23 +60,6 @@ body:has(#camera:not([hidden])) .site-footer { display: none; }
 .status-row p { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .status-row p[data-status="failed"] { color: var(--error); }
 
-#placement { display: grid; gap: 8px; max-width: 47rem; margin-inline: auto; }
-#placement-instructions { font-size: 0.875rem; line-height: 1.4; }
-#placement-canvas {
-  display: block;
-  width: 100%;
-  height: clamp(170px, 47vh, 560px);
-  height: clamp(170px, 47dvh, 560px);
-  background: #171b25;
-  border-radius: 6px;
-  touch-action: none;
-  cursor: crosshair;
-}
-.placement-tools { display: flex; align-items: center; gap: 10px; }
-.placement-tools input { flex: 1; min-width: 0; height: 44px; accent-color: var(--action); margin: 0; }
-.placement-confirm { width: 100%; }
-#placement .button-grid > * { flex-basis: 75px; padding-inline: 6px; }
-
 @media (min-width: 660px) {
   .photo-layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; }
   .photo-stage img { max-height: 76dvh; }

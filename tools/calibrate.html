@@ -15,10 +15,10 @@
 <body>
   <main class="bound">
     <h1>Calibrate the physical GDG frame</h1>
-    <p>Choose the actual physical frame photograph. Select the four white-strip corners clockwise from the top left. Outline stable printed graphics in one or more polygons and exclude the opening, surroundings, folds and any moving or obstructed areas. Drag marked corners to refine them.</p>
-    <label>Physical frame photograph <input id="reference" type="file" accept="image/*"></label>
+    <p>Choose the physical frame JPEG. Mark the four corners of the primary strip and the secondary blank area, clockwise from the top left. For GDG Snap’s frame, also mark a narrow band across the transition from the dark “Dream, Code, Grow” panel to the light secondary area. Outline stable printed artwork and exclude the opening, surroundings, folds and obstructions.</p>
+    <label>Physical frame photograph <input id="reference" type="file" accept="image/jpeg"></label>
     <div class="controls">
-      <label>Region <select id="region"><option value="strip">White strip</option><option value="printed">Printed feature polygon</option><option value="exclude">Exclusion polygon</option></select></label>
+      <label>Region <select id="region"><option value="strip">Primary white strip</option><option value="secondary">Secondary white area</option><option value="boundary">Secondary dark-to-light boundary</option><option value="printed">Printed feature polygon</option><option value="exclude">Exclusion polygon</option></select></label>
       <button id="add" type="button" disabled>Finish polygon</button>
       <button id="undo" type="button">Undo point</button>
       <button id="reset" type="button">Reset regions</button>
@@ -26,7 +26,7 @@
     </div>
     <p id="status" role="status"></p>
     <canvas id="preview" width="0" height="0"></canvas>
-    <p>Place the same, unmodified photograph in public/references/frame.jpg and the exported configuration in src/reference-calibration.json. Rebuild after calibration.</p>
+    <p>Save the same JPEG as public/references/frame.jpg and the exported configuration as public/references/frame-calibration.json. Rebuild to include both assets.</p>
   </main>
   <script type="module" src="./calibrate.js"></script>
 </body>

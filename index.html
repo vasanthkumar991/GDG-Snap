@@ -75,7 +75,6 @@
           <h2 id="review-title" tabindex="-1">Processing photo</h2>
           <p id="generation-status" role="status"></p>
           <p class="error" id="review-error" role="alert" hidden></p>
-          <button class="button primary" id="review-adjust" data-adjust type="button" hidden>Adjust name placement</button>
           <button class="button secondary" id="retry-personalize" type="button" hidden>Try personalization again</button>
           <button class="button secondary" type="button" data-retake>Retake photo</button>
           <form id="edit-name-form" class="edit-form" hidden novalidate>
@@ -87,19 +86,6 @@
           <a class="text-button" id="save-original" target="_blank" rel="noopener" hidden>Open original photo</a>
         </div>
       </div>
-    </section>
-
-    <section class="screen booth-screen" id="placement" aria-labelledby="placement-title" hidden>
-      <h2 id="placement-title" tabindex="-1">Adjust name placement</h2>
-      <p id="placement-instructions">Tap the white strip’s four corners clockwise from the top left. Use Zoom and Pan for a closer view.</p>
-      <canvas id="placement-canvas" tabindex="0" aria-label="Photo and four corner controls" aria-describedby="placement-instructions placement-status placement-keyboard"></canvas>
-      <p id="placement-keyboard" class="sr-only">Use the arrow keys to move a corner and Enter to place it. After placing four corners, press 1 through 4 to choose a corner to move.</p>
-      <p class="small-note" id="placement-status" role="status"></p>
-      <div class="placement-tools"><label for="placement-zoom">Zoom</label><input id="placement-zoom" type="range" min="1" max="6" step="0.1" value="1"><button class="button secondary" id="placement-pan" type="button" aria-pressed="false">Pan</button></div>
-      <p id="placement-error" class="error" role="alert" hidden></p>
-      <button class="text-button" id="placement-font-retry" type="button" hidden>Retry Google Sans</button>
-      <button class="button primary placement-confirm" id="placement-confirm" type="button" disabled>Confirm placement</button>
-      <div class="button-grid"><button class="button secondary" id="placement-reset" type="button">Reset</button><button class="button secondary" id="placement-edit" type="button">Edit name</button><button class="button secondary" type="button" data-retake>Retake photo</button></div>
     </section>
 
     <section class="screen booth-screen" id="final" aria-labelledby="final-title" hidden>
@@ -115,7 +101,6 @@
           <div class="action-stack">
             <button class="button primary" type="button" id="download-button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> Download photo</button>
             <div class="button-grid"><button class="button secondary" type="button" data-share hidden><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg> Share photo</button><button class="button secondary" type="button" data-retake><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg> Retake photo</button></div>
-            <button class="button secondary" type="button" data-adjust>Adjust name placement</button>
           </div>
           <p class="error" data-share-error role="status" hidden></p>
         </div>

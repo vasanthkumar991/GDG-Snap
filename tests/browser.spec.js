@@ -13,11 +13,10 @@ const { chromium } = await import(process.env.GDG_PLAYWRIGHT_PATH
   ? pathToFileURL(resolve(process.env.GDG_PLAYWRIGHT_PATH)).href
   : 'playwright-core');
 const root = resolve('dist');
-const fixtureQuad = [[0.15, 0.56], [0.84, 0.50], [0.87, 0.75], [0.14, 0.80]];
 const workerAsset = (await readdir(resolve(root, "assets"))).find(path => /^vision-worker-/.test(path));
 const screenshotDir = process.env.GDG_SCREENSHOTS;
 const { headers: headerRules } = JSON.parse(await readFile('vercel.json', 'utf8'));
-const contentTypes = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webp': 'image/webp' };
+const contentTypes = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 let server;
 let browser;
 let base;
@@ -87,56 +86,88 @@ async function enter(page, name = 'Ada నాయర్') {
   await page.locator('#camera').waitFor();
 }
 
-async function sourcePhoto(page, noise = false, portrait = false) {
-  const width = noise ? 1450 : portrait ? 600 : 900;
-  const height = noise ? 1250 : portrait ? 900 : 650;
-  const data = await page.evaluate(async ({ width, height, noise, points }) => {
-    const canvas = document.createElement("canvas");
+const box = (l, t, r, b) => [{ x: l, y: t }, { x: r, y: t }, { x: r, y: b }, { x: l, y: b }];
+const fixture = {
+  file: '/references/frame.jpg', width: 720, height: 600,
+  strip: box(0.18, 0.49, 0.85, 0.61),
+  secondaryStrip: box(0.19, 0.75, 0.83, 0.85),
+  printed: [box(0.02, 0.02, 0.98, 0.98)],
+  exclude: [box(0.26, 0.18, 0.74, 0.44)],
+};
+
+async function sourcePhoto(page, { noise = false, portrait = false, blocked, serveReference = true } = {}) {
+  const width = noise ? 2500 : portrait ? 680 : 840;
+  const height = noise ? 2200 : portrait ? 900 : 690;
+  const data = await page.evaluate(({ width, height, noise, blocked, fixture }) => {
+    const frame = document.createElement('canvas');
+    frame.width = fixture.width;
+    frame.height = fixture.height;
+    const print = frame.getContext('2d');
+    print.fillStyle = '#f5f1ef';
+    print.fillRect(0, 0, frame.width, frame.height);
+    let seed = 45;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 950; i++) {
+      const x = random() * frame.width, y = random() * frame.height, size = 2 + random() * 18;
+      print.fillStyle = ['#163377', '#7b291a', '#33803d', '#c4871c'][i % 4];
+      print.fillRect(x, y, size, size * (0.5 + random()));
+    }
+    function fillArea([a, , c], color) {
+      print.fillStyle = color;
+      print.fillRect(a.x * frame.width, a.y * frame.height, (c.x - a.x) * frame.width, (c.y - a.y) * frame.height);
+    }
+    for (const area of [fixture.strip, fixture.secondaryStrip]) fillArea(area, '#f5f1ef');
+    fillArea(fixture.exclude[0], '#709b7f');
+    const jpeg = frame.toDataURL('image/jpeg', 0.96).split(',')[1];
+    if (blocked === 'primary' || blocked === 'both') fillArea(fixture.strip, '#224f9c');
+    if (blocked === 'both') fillArea(fixture.secondaryStrip, '#224f9c');
+
+    const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext('2d');
     if (noise) {
       const pixels = ctx.createImageData(width, height);
       for (let offset = 0; offset < pixels.data.length; offset += 65536) {
         crypto.getRandomValues(pixels.data.subarray(offset, offset + 65536));
       }
-      for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = 255;
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        pixels.data[i] = 90 + pixels.data[i] % 32;
+        pixels.data[i + 1] = 110 + pixels.data[i + 1] % 32;
+        pixels.data[i + 2] = 130 + pixels.data[i + 2] % 32;
+        pixels.data[i + 3] = 255;
+      }
       ctx.putImageData(pixels, 0, 0);
     } else {
-      ctx.fillStyle = "#1875b7";
+      ctx.fillStyle = '#1875b7';
       ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = "#f5f1ef";
-      ctx.beginPath();
-      for (const [x, y] of points) ctx.lineTo(x * width, y * height);
-      ctx.fill();
     }
-    const blob = await new Promise(resolve => canvas.toBlob(resolve));
-    return btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), byte => String.fromCharCode(byte)).join(""));
-  }, { width, height, noise, points: fixtureQuad });
-  await page.locator('#photo-file').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
-  await page.locator('#review-adjust').waitFor();
-  return { width, height };
-}
-
-async function positionCorners(page, { width, height }, { touch = false } = {}) {
-  await page.locator('#review-adjust').click();
-  await page.locator('#placement-canvas').scrollIntoViewIfNeeded();
-  await page.getByText('Select the top left corner.', { exact: true }).waitFor();
-  const box = await page.locator('#placement-canvas').boundingBox();
-  const scale = Math.min(box.width / width, box.height / height);
-  const left = box.x + (box.width - width * scale) / 2;
-  const top = box.y + (box.height - height * scale) / 2;
-  const device = touch ? page.touchscreen : page.mouse;
-  for (const [x, y] of fixtureQuad) {
-    await device[touch ? "tap" : "click"](left + x * width * scale, top + y * height * scale);
+    const scale = Math.min(width / frame.width, height / frame.height) * 0.84;
+    const left = (width - frame.width * scale) / 2;
+    const top = (height - frame.height * scale) / 2;
+    ctx.drawImage(frame, left, top, frame.width * scale, frame.height * scale);
+    const area = blocked === 'primary' ? fixture.secondaryStrip : fixture.strip;
+    const points = area.map(({ x, y }) => [(left + x * frame.width * scale) / width, (top + y * frame.height * scale) / height]);
+    return { jpeg, photo: canvas.toDataURL('image/png').split(',')[1], points };
+  }, { width, height, noise, blocked, fixture });
+  if (serveReference) {
+    await page.route('**/references/frame.jpg', route => route.fulfill({
+      contentType: 'image/jpeg', body: Buffer.from(data.jpeg, 'base64'),
+    }));
+    await page.route('**/references/frame-calibration.json', route => route.fulfill({ json: fixture }));
   }
+  await page.locator('#photo-file').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(data.photo, 'base64') });
+  return { width, height, points: data.points };
 }
 
-async function generate(page, size, options) {
-  await positionCorners(page, size, options);
-  await page.locator('#placement-confirm').click();
-  await page.locator('#final').waitFor();
+async function expectFinal(page) {
+  await page.locator('#final:visible, #review-error:visible').waitFor();
+  assert.equal(await page.locator('#final').isVisible(), true, await page.locator('#review-error').textContent());
 }
+
 
 async function download(page, { width, height }) {
   const started = page.waitForEvent('download');
@@ -260,8 +291,8 @@ test('denied camera can use file fallback and leave the memories collection unch
     await page.route('**/api/upload', (route) => { uploads++; return route.fulfill({ status: 503 }); });
     await enter(page, 'Mira José నాయర్');
     await page.waitForFunction(() => document.querySelector('#camera-status').textContent.includes('blocked'));
-    const size = await sourcePhoto(page, false, true);
-    await generate(page, size, { touch: true });
+    const size = await sourcePhoto(page, { portrait: true });
+    await expectFinal(page);
     assert.equal(await page.locator('#consent').isChecked(), false);
     assert.equal(await page.locator('#final [data-share]').isVisible(), false);
     const comparison = await page.evaluate(async points => {
@@ -284,7 +315,7 @@ test('denied camera can use file fallback and leave the memories collection unch
         })) outside++;
       }
       return { changed, outside, font: [...document.fonts].some(face => face.family.replace(/["']/g, "") === "Google Sans" && face.status === "loaded") };
-    }, fixtureQuad);
+    }, size.points);
     assert.ok(comparison.changed > 250);
     assert.equal(comparison.outside, 0);
     assert.equal(comparison.font, true);
@@ -308,7 +339,7 @@ test('camera unavailable and real unconfigured API still permit a local download
     await enter(page);
     await page.waitForFunction(() => document.querySelector('#camera-status').textContent.includes('secure connection'));
     const size = await sourcePhoto(page);
-    await generate(page, size);
+    await expectFinal(page);
     await page.locator('#consent').check();
     await download(page, size);
     await page.waitForFunction(() => document.querySelector('#upload-status').textContent.includes('organizer setup'));
@@ -331,7 +362,7 @@ test('slow and failed uploads leave download independent, show retry, and reuse 
     try {
       await enter(page);
       const size = await sourcePhoto(page);
-      await generate(page, size);
+      await expectFinal(page);
       await page.locator('#consent').check();
       const png = await download(page, size);
       await page.locator('#new-session').click();
@@ -356,8 +387,8 @@ test('slow and failed uploads leave download independent, show retry, and reuse 
 test('oversized personalized PNG still downloads at full resolution', async () => {
   await withPage(async (page) => {
     await enter(page);
-    const size = await sourcePhoto(page, true);
-    await generate(page, size);
+    const size = await sourcePhoto(page, { noise: true });
+    await expectFinal(page);
     assert.equal(await page.locator('#consent').isDisabled(), true);
     assert.match(await page.locator('#consent-note').innerText(), /4 MiB/);
     const payload = await download(page, size);
@@ -368,35 +399,147 @@ test('oversized personalized PNG still downloads at full resolution', async () =
 
 
 
-test('manual corners can be moved, zoomed, reset and applied after a previous export', async () => {
+test('production calibration places ink on the real frame and checks the secondary seam', async () => {
   await withPage(async page => {
+    await enter(page, 'Ada Lovelace');
+    const calibrationResponse = await page.request.get(base + '/references/frame-calibration.json');
+    assert.equal(calibrationResponse.status(), 200);
+    const actual = await calibrationResponse.json();
+    const reference = await page.request.get(base + actual.file);
+    assert.equal(reference.status(), 200);
+    assert.equal(reference.headers()['content-type'], 'image/jpeg');
+    const jpeg = await reference.body();
+    assert.ok(jpeg.length > 0);
+    await page.locator('#photo-file').setInputFiles({ name: 'frame.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await expectFinal(page);
+    await checkOnlyRegionChanged(page, actual.strip);
+
+    for (const hideSeam of [false, true]) {
+      await page.locator('#final [data-retake]').click();
+      const capture = await page.evaluate(async ({ actual, hideSeam }) => {
+        const image = new Image();
+        image.src = actual.file;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 920;
+        canvas.height = 1700;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#6e7775';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.translate(172, 18);
+        ctx.rotate(0.07);
+        ctx.drawImage(image, 0, 0);
+        function cover(points, color, margin) {
+          const x = points.map(p => p.x * actual.width), y = points.map(p => p.y * actual.height);
+          const left = Math.min(...x) - margin, top = Math.min(...y) - margin;
+          ctx.fillStyle = color;
+          ctx.fillRect(left, top, Math.max(...x) - left + margin, Math.max(...y) - top + margin);
+        }
+        cover(actual.strip, '#20438b', 3);
+        if (hideSeam) cover(actual.secondaryBoundary, '#808080', 4);
+        const matrix = ctx.getTransform();
+        const region = actual.secondaryStrip.map(point => {
+          const p = matrix.transformPoint({ x: point.x * actual.width, y: point.y * actual.height });
+          return { x: p.x / canvas.width, y: p.y / canvas.height };
+        });
+        return { region, png: canvas.toDataURL('image/png').split(',')[1] };
+      }, { actual, hideSeam });
+      await page.locator('#photo-file').setInputFiles({
+        name: 'angled-frame.png', mimeType: 'image/png', buffer: Buffer.from(capture.png, 'base64'),
+      });
+      if (!hideSeam) {
+        await expectFinal(page);
+        await checkOnlyRegionChanged(page, capture.region);
+      } else {
+        await page.getByText('We couldn’t accurately locate the name area.').waitFor();
+        assert.equal(await page.locator('#final').isVisible(), false);
+      }
+    }
+  }, noCamera);
+});
+
+async function checkOnlyRegionChanged(page, points) {
+  const result = await page.evaluate(async points => {
+    const before = document.querySelector('#captured-image');
+    const after = document.querySelector('#final-image');
+    await Promise.all([before.decode(), after.decode()]);
+    const width = before.naturalWidth, height = before.naturalHeight;
+    if (after.naturalWidth !== width || after.naturalHeight !== height) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    const pixels = image => { ctx.drawImage(image, 0, 0); return ctx.getImageData(0, 0, width, height).data; };
+    const original = pixels(before), personalized = pixels(after);
+    let ink = 0, outside = 0;
+    for (let i = 0; i < original.length; i += 4) {
+      if (original[i] === personalized[i] && original[i + 1] === personalized[i + 1] &&
+          original[i + 2] === personalized[i + 2]) continue;
+      ink++;
+      const x = (i / 4 % width) / width, y = Math.floor(i / 4 / width) / height;
+      if (points.some((a, j) => {
+        const b = points[(j + 1) % 4];
+        return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) < 0;
+      })) outside++;
+    }
+    return { ink, outside };
+  }, points);
+  assert.ok(result?.ink > 100);
+  assert.equal(result.outside, 0);
+}
+
+test('blocked primary uses the calibrated secondary area; two blocked areas never export', async () => {
+  await withPage(async page => {
+    const workers = [];
+    page.on('worker', worker => workers.push(worker));
+    let references = 0;
+    page.on('request', request => { if (request.url().endsWith('/references/frame.jpg')) references++; });
     await enter(page, 'Alexandria Marie Elizabeth Cunningham-Smythe');
-    const size = await sourcePhoto(page);
-    await generate(page, size);
-    await page.locator('#final [data-adjust]').click();
-    await page.getByText('Drag a corner to refine the placement.').waitFor();
-    const canvas = page.locator('#placement-canvas');
-    const box = await canvas.boundingBox();
-    const scale = Math.min(box.width / size.width, box.height / size.height);
-    const x = box.x + (box.width - size.width * scale) / 2 + fixtureQuad[0][0] * size.width * scale;
-    const y = box.y + (box.height - size.height * scale) / 2 + fixtureQuad[0][1] * size.height * scale;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 12, y - 8);
-    await page.mouse.up();
-    await page.locator('#placement-zoom').fill('3');
-    await page.locator('#placement-pan').click();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 - 28, box.y + box.height / 2 + 17);
-    await page.mouse.up();
-    await page.locator('#placement-reset').click();
-    assert.equal(await page.locator('#placement-zoom').inputValue(), '1');
-    assert.equal(await page.locator('#placement-pan').getAttribute('aria-pressed'), 'false');
-    await page.locator('#placement-confirm').click();
-    await page.locator('#final').waitFor();
-    await download(page, size);
+    assert.equal(references, 0);
+    const size = await sourcePhoto(page, { blocked: 'primary' });
+    await expectFinal(page);
+    const inkInside = await page.evaluate(async points => {
+      const image = document.querySelector('#final-image');
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      const [a, , c] = points;
+      const { data } = ctx.getImageData(Math.ceil(a[0] * canvas.width) + 2, Math.ceil(a[1] * canvas.height) + 2,
+        Math.floor((c[0] - a[0]) * canvas.width) - 4, Math.floor((c[1] - a[1]) * canvas.height) - 4);
+      return data.some((value, i) => i % 4 === 0 && value < 60 && data[i + 1] < 60 && data[i + 2] < 60);
+    }, size.points);
+    assert.equal(inkInside, true);
+    await page.locator('#final [data-retake]').click();
+    await sourcePhoto(page, { blocked: 'both', serveReference: false });
+    await page.getByText('We couldn’t accurately locate the name area.').waitFor();
+    assert.equal(await page.locator('#final').isVisible(), false);
+    assert.equal(await page.locator('#placement, [data-adjust]').count(), 0);
+    assert.equal(references, 1);
+    assert.equal(workers.length, 1);
   }, noCamera, { viewport: { width: 390, height: 824 }, isMobile: true, hasTouch: true });
+});
+
+test('empty, misrouted, and invalid reference JPEGs report initialization failures explicitly', async () => {
+  await withPage(async page => {
+    const path = '**/references/frame.jpg';
+    await enter(page);
+    for (const [contentType, body, message] of [
+      ['image/jpeg', '', /reference JPEG is empty/],
+      ['text/html', '<html>Not the reference</html>', /must be served as image\/jpeg/],
+      ['image/jpeg', 'Not a JPEG', /unreadable JPEG/],
+    ]) {
+      await page.route(path, route => route.fulfill({ contentType, body }));
+      await sourcePhoto(page, { serveReference: false });
+      await page.getByText(message).waitFor();
+      assert.equal(await page.locator('#save-original').isVisible(), true);
+      assert.equal(await page.locator('#final').isVisible(), false);
+      await page.locator('#review [data-retake]').click();
+      await page.unroute(path);
+    }
+  }, noCamera);
 });
 
 test('failed Google Sans load blocks export and a subsequent load enables the same placement', async () => {
@@ -404,14 +547,12 @@ test('failed Google Sans load blocks export and a subsequent load enables the sa
     const font = '**/fonts/google-sans.woff2';
     await page.route(font, route => route.fulfill({ status: 404 }));
     await enter(page, 'Ada Lovelace');
-    const size = await sourcePhoto(page);
-    await positionCorners(page, size);
+    await sourcePhoto(page);
     await page.getByText('Google Sans could not load.', { exact: false }).waitFor();
-    assert.ok(await page.locator('#placement-confirm').isDisabled());
+    assert.equal(await page.locator('#final').isVisible(), false);
     await page.unroute(font);
-    await page.locator('#placement-font-retry').click();
-    await page.locator('#placement-confirm').click();
-    await page.locator('#final').waitFor();
+    await page.locator('#retry-personalize').click();
+    await expectFinal(page);
   }, noCamera);
 });
 
@@ -419,14 +560,11 @@ test('unsupported glyphs can be corrected and sharing uses the full PNG', async 
   await withPage(async page => {
     await enter(page, 'Ada 山田');
     const size = await sourcePhoto(page);
-    await positionCorners(page, size);
     await page.getByText('Google Sans does not support', { exact: false }).waitFor();
-    assert.ok(await page.locator('#placement-confirm').isDisabled());
-    await page.locator('#placement-edit').click();
+    assert.equal(await page.locator('#final').isVisible(), false);
     await page.locator('#edit-name').fill('Ada Élodie');
     await page.getByRole('button', { name: 'Use this name' }).click();
-    await page.locator('#placement-confirm').click();
-    await page.locator('#final').waitFor();
+    await expectFinal(page);
     await page.locator('#final [data-share]').click();
     await page.waitForFunction(() => Boolean(window.sharedFile));
     const shared = await page.evaluate(() => window.sharedFile);
@@ -450,7 +588,7 @@ test('production OpenCV worker matches transformed features and rejects obstruct
     const matrix = rectangleToQuad(sceneCorners);
     const strip = [{ x: 0.18, y: 0.51 }, { x: 0.85, y: 0.51 }, { x: 0.85, y: 0.60 }, { x: 0.18, y: 0.60 }];
     const expected = strip.map(point => project(matrix, point));
-    const results = await page.evaluate(async ({ asset, backward, strip, forward }) => {
+    const results = await page.evaluate(async ({ asset, backward, strip }) => {
       const canvas = document.createElement('canvas');
       canvas.width = 720;
       canvas.height = 600;
@@ -494,19 +632,25 @@ test('production OpenCV worker matches transformed features and rejects obstruct
           ransacPixels: 3.2, maxRms: 2.45, minLocalInliers: 7, minStripWidth: 55, minStripHeight: 12,
           maxSideRatio: 3, minLightness: 72, minLightRatio: 0.70, minBlankCells: 0.91 } };
       const worker = new Worker('/assets/' + asset, { type: 'module' });
-      const run = (sample, reference) => new Promise((resolve, reject) => {
+      const run = (data) => new Promise((resolve, reject) => {
         const begin = performance.now();
         worker.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve({ ...data, ms: performance.now() - begin });
         worker.onerror = reject;
-        worker.postMessage({ sample, reference, config });
+        worker.postMessage(data);
       });
-      try { return [await run(sample, reference), await run(blocked), await run(unrelated)]; }
+      try {
+        const ready = await run({ type: 'initialize', reference, config });
+        if (!ready.ready) throw new Error('The worker did not initialize.');
+        const results = [ready];
+        for (const image of [sample, blocked, unrelated]) results.push(await run({ type: 'detect', sample: image }));
+        return results;
+      }
       finally { worker.terminate(); }
-    }, { asset: workerAsset, backward: inverse(matrix), strip, forward: matrix });
-    assert.equal(results[0].points?.length, 4);
-    expected.forEach((p, i) => assert.ok(Math.hypot(p.x - results[0].points[i].x, p.y - results[0].points[i].y) < 5));
-    assert.equal(results[1].points, null);
+    }, { asset: workerAsset, backward: inverse(matrix), strip });
+    assert.equal(results[1].points?.length, 4);
+    expected.forEach((p, i) => assert.ok(Math.hypot(p.x - results[1].points[i].x, p.y - results[1].points[i].y) < 5));
     assert.equal(results[2].points, null);
+    assert.equal(results[3].points, null);
     t.diagnostic(results.map(result => Math.round(result.ms) + ' ms').join(', ') + ' on desktop Chromium');
   });
 });

@@ -8,7 +8,6 @@ import { photoFilename } from '../shared/filename.js';
 import { cameraMessage, capturePhoto, createCamera } from './camera.js';
 import { composePhoto, loadImage } from './canvas.js';
 import { detectFrame, releaseVision } from './frame-detector.js';
-import { createPlacement } from './placement.js';
 import { inspectPhoto } from './validation.js';
 import { startDownload } from './download.js';
 import { shareableFile, sharePhoto } from './share.js';
@@ -25,7 +24,6 @@ const leaveDialog = byId('leave-dialog');
 const privacy = byId('privacy-dialog');
 const photoFile = byId('photo-file');
 
-const placement = createPlacement(personalize);
 renderEvent(event);
 
 function current(revision, screen) {
@@ -57,14 +55,13 @@ function requestReset() {
 }
 
 function clearPhotos() {
-  placement.close();
   state.processing?.abort();
   state.processing = null;
   for (const id of ['captured-image', 'final-image', 'complete-image']) byId(id).removeAttribute('src');
   for (const id of ['save-image', 'save-original']) byId(id).removeAttribute('href');
   if (state.original) URL.revokeObjectURL(state.original);
   if (state.photo) URL.revokeObjectURL(state.photo.url);
-  state.original = state.photo = state.image = state.placement = null;
+  state.original = state.photo = state.image = state.detection = null;
 }
 
 function setNameError(error) {
@@ -140,8 +137,8 @@ function renderCamera(statusText = byId('camera-status').textContent) {
   message(byId('camera-error'), state.error);
 }
 
-async function showOriginal(url, decodedImage) {
-  const revision = ++state.revision;
+function showOriginal(url, decodedImage) {
+  state.revision += 1;
   camera.stop();
   state.capturing = false;
   state.error = '';
@@ -150,11 +147,17 @@ async function showOriginal(url, decodedImage) {
   state.original = url;
   byId('captured-image').src = url;
   byId('save-original').href = url;
-  review('Detecting the GDG frame…');
+  void personalize(decodedImage);
+}
+
+async function personalize(decodedImage) {
+  if (state.processing || !state.original) return;
+  const revision = state.revision;
+  review(state.detection ? 'Personalizing your photo…' : 'Detecting the GDG frame…');
   const controller = new AbortController();
   state.processing = controller;
   try {
-    const image = decodedImage ?? await loadImage(url);
+    const image = state.image ?? decodedImage ?? await loadImage(state.original);
     if (!current(revision, 'review')) return;
     const { naturalWidth: width, naturalHeight: height } = image;
     if (Math.max(width, height) > limits.canvasEdge || width * height > limits.canvasPixels) {
@@ -162,16 +165,24 @@ async function showOriginal(url, decodedImage) {
       return;
     }
     state.image = image;
-    const result = await detectFrame(image, controller.signal);
-    if (!current(revision, 'review')) return;
-    if (result.points) {
-      state.processing = null;
-      await personalize(result.points, result.ratio);
-    } else {
-      reviewFailure("We couldn't accurately locate the name area.", result.reason);
+    if (!state.detection) {
+      const result = await detectFrame(image, controller.signal);
+      if (!current(revision, 'review')) return;
+      if (!result.points) {
+        reviewFailure(result.reason ?? "We couldn’t accurately locate the name area.", {
+          detail: result.detail ?? (result.reason ? '' : 'Keep the white strip and surrounding printed graphics visible, and hold the camera steady.'),
+          retry: result.retry,
+        });
+        return;
+      }
+      state.detection = result;
     }
+    review('Personalizing your photo…');
+    await exportPhoto(revision, image, state.detection);
   } catch (error) {
-    if (current(revision, 'review')) reviewFailure(error.message);
+    if (!current(revision, 'review')) return;
+    const edit = /fit legibly|alternate spelling/.test(error.message);
+    reviewFailure(error.message, { edit, retry: !edit && /Google Sans/.test(error.message) });
   } finally {
     if (state.processing === controller) state.processing = null;
   }
@@ -253,63 +264,42 @@ function review(status) {
   byId('review-title').textContent = 'Processing photo';
   byId('generation-status').textContent = status;
   message(byId('review-error'), '');
-  for (const id of ['review-adjust', 'edit-name-form', 'retry-personalize', 'save-original']) byId(id).hidden = true;
+  for (const id of ['edit-name-form', 'retry-personalize', 'save-original']) byId(id).hidden = true;
   showScreen(state, 'review', state.screen !== 'review');
 }
 
-function reviewFailure(error, detail = '', edit = false) {
-  byId('review-title').textContent = 'Check photo placement';
+function reviewFailure(error, { detail = '', edit = false, retry = false } = {}) {
+  byId('review-title').textContent = 'Could not personalize photo';
   byId('generation-status').textContent = detail;
   message(byId('review-error'), error);
-  byId('review-adjust').hidden = !state.image;
   byId('save-original').hidden = !state.original;
-  byId('retry-personalize').hidden = !state.placement || edit;
+  byId('retry-personalize').hidden = !retry;
   byId('edit-name-form').hidden = !edit;
   byId('edit-name').value = state.name;
   message(byId('edit-error'), '');
   if (state.screen !== 'review') showScreen(state, 'review');
 }
 
-function adjustPlacement() {
-  if (!state.image || state.processing) return;
-  showScreen(state, 'placement');
-  placement.open(state.image, state.name, state.placement?.points, state.placement?.ratio);
-}
-
-async function personalize(points, ratio) {
-  if (state.processing || !state.image) return;
-  const revision = state.revision;
-  const controller = new AbortController();
-  state.processing = controller;
-  state.placement = { points, ratio };
-  placement.close();
-  review('Personalizing your photo…');
-  try {
-    // Let the processing state paint before allocating the full-size export canvas.
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    if (!current(revision, 'review')) return;
-    const blob = await composePhoto(state.image, state.name, points, ratio);
-    if (!current(revision, 'review')) return;
-    if (state.photo) URL.revokeObjectURL(state.photo.url);
-    const id = captureIdentifier();
-    const filename = photoFilename(state.name, id);
-    state.photo = { blob, id, filename, url: URL.createObjectURL(blob) };
-    state.photo.shareFile = shareableFile(state.photo);
-    byId('final-image').src = state.photo.url;
-    state.consent = consent.checked = false;
-    consent.disabled = blob.size > limits.uploadBytes;
-    byId('consent-note').textContent = consent.disabled
-      ? 'Drive backup is unavailable for this PNG (4 MiB limit). Your full-resolution download is available.'
-      : 'Optional. You can download your photo either way.';
-    byId('download-button').disabled = false;
-    for (const button of all('[data-share]')) button.hidden = !state.photo.shareFile;
-    for (const error of all('[data-share-error]')) message(error, '');
-    showScreen(state, 'final');
-  } catch (error) {
-    if (current(revision, 'review')) reviewFailure(error.message, '', /fit legibly|alternate spelling/.test(error.message));
-  } finally {
-    if (state.processing === controller) state.processing = null;
-  }
+async function exportPhoto(revision, image, { points, ratio }) {
+  // Let the processing state paint before allocating the full-size export canvas.
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (!current(revision, 'review')) return;
+  const blob = await composePhoto(image, state.name, points, ratio);
+  if (!current(revision, 'review')) return;
+  const id = captureIdentifier();
+  const filename = photoFilename(state.name, id);
+  state.photo = { blob, id, filename, url: URL.createObjectURL(blob) };
+  state.photo.shareFile = shareableFile(state.photo);
+  byId('final-image').src = state.photo.url;
+  state.consent = consent.checked = false;
+  consent.disabled = blob.size > limits.uploadBytes;
+  byId('consent-note').textContent = consent.disabled
+    ? 'Drive backup is unavailable for this PNG (4 MiB limit). Your full-resolution download is available.'
+    : 'Optional. You can download your photo either way.';
+  byId('download-button').disabled = false;
+  for (const button of all('[data-share]')) button.hidden = !state.photo.shareFile;
+  for (const error of all('[data-share-error]')) message(error, '');
+  showScreen(state, 'final');
 }
 
 function downloadPhoto() {
@@ -327,7 +317,7 @@ function downloadPhoto() {
   byId('captured-image').removeAttribute('src');
   byId('save-original').removeAttribute('href');
   URL.revokeObjectURL(state.original);
-  state.original = state.image = state.placement = null;
+  state.original = state.image = state.detection = null;
   byId('download-status').textContent = state.download === 'initiated'
     ? 'Download requested. Check your browser’s downloads.'
     : 'Open the PNG below and use your browser’s save option.';
@@ -454,17 +444,7 @@ photoFile.addEventListener('change', () => {
 });
 for (const button of all('[data-retake]')) button.addEventListener('click', () => enterCamera());
 
-for (const button of all('[data-adjust]')) button.addEventListener('click', adjustPlacement);
-byId('retry-personalize').addEventListener('click', () => {
-  if (state.placement) void personalize(state.placement.points, state.placement.ratio);
-});
-byId('placement-edit').addEventListener('click', () => {
-  const draft = placement.draft();
-  if (draft) state.placement = draft;
-  placement.close();
-  reviewFailure('', '', true);
-  byId('edit-name').focus();
-});
+byId('retry-personalize').addEventListener('click', () => void personalize());
 byId('edit-name-form').addEventListener('submit', event => {
   event.preventDefault();
   const result = validateName(byId('edit-name').value);
@@ -472,7 +452,7 @@ byId('edit-name-form').addEventListener('submit', event => {
   if (!result.name) return;
   state.name = input.value = result.name;
   byId('edit-name').blur();
-  adjustPlacement();
+  void personalize();
 });
 consent.addEventListener('change', () => { state.consent = consent.checked; });
 byId('download-button').addEventListener('click', downloadPhoto);
@@ -509,10 +489,6 @@ window.addEventListener('pagehide', () => {
     state.processing.abort();
   }
   releaseVision();
-  if (state.screen === 'placement') {
-    state.placement = placement.draft() ?? state.placement;
-    placement.close();
-  }
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
@@ -526,9 +502,8 @@ window.addEventListener('pageshow', event => {
   if (state.interrupted) {
     state.interrupted = false;
     state.processing = null;
-    reviewFailure('Processing was interrupted. Adjust the placement or retake the photo.');
+    reviewFailure('Processing was interrupted. Try again or retake the photo.', { retry: true });
   }
-  if (state.screen === 'placement') adjustPlacement();
   if (['pending', 'uploading', 'retrying'].includes(state.upload.status)) {
     state.upload.status = 'failed';
     state.upload.retryable = true;

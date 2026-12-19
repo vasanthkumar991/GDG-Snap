@@ -7,7 +7,7 @@ export function newSession(revision = 0) {
     timer: false,
     capturing: false,
     processing: null,
-    placement: null,
+    detection: null,
     image: null,
     original: null,
     photo: null,

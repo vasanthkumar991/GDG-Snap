@@ -3,14 +3,19 @@ import { validQuad, distance } from '../src/perspective.js';
 const byId = id => document.getElementById(id);
 const canvas = byId('preview'), ctx = canvas.getContext('2d');
 const region = byId('region');
-const colors = { strip: '#3b8aff', printed: '#18a84f', exclude: '#e74339' };
+const colors = { strip: '#3b8aff', secondary: '#b97400', boundary: '#7344ce', printed: '#18a84f', exclude: '#e74339' };
 let photo, drag;
-let strip = [], printed = [], exclude = [], draft = [];
+let strip = [], secondary = [], boundary = [], printed = [], exclude = [], draft = [];
+
+function nameRegion() {
+  return { strip, secondary, boundary }[region.value] ?? null;
+}
 
 function render() {
   if (!photo) return;
   ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
-  const groups = [['strip', [strip]], ['printed', printed], ['exclude', exclude], [region.value, [draft]]];
+  const groups = [['strip', [strip]], ['secondary', [secondary]], ['boundary', [boundary]],
+    ['printed', printed], ['exclude', exclude], [region.value, [draft]]];
   for (const [type, polygons] of groups) {
     ctx.strokeStyle = ctx.fillStyle = colors[type];
     ctx.lineWidth = 2;
@@ -27,15 +32,19 @@ function render() {
       }
     }
   }
-  byId('add').disabled = region.value === 'strip' || draft.length < 3;
-  const stripPixels = strip.map(({ x, y }) => ({ x: x * photo.naturalWidth, y: y * photo.naturalHeight }));
-  const ready = validQuad(stripPixels, photo.naturalWidth, photo.naturalHeight) && printed.length && exclude.length && !draft.length;
+  byId('add').disabled = Boolean(nameRegion()) || draft.length < 3;
+  const validRegion = points => validQuad(points.map(({ x, y }) => ({
+    x: x * photo.naturalWidth, y: y * photo.naturalHeight,
+  })), photo.naturalWidth, photo.naturalHeight);
+  const ready = validRegion(strip) && validRegion(secondary) && (!boundary.length || validRegion(boundary)) &&
+    printed.length && exclude.length && !draft.length;
   byId('export').disabled = !ready;
-  byId('status').textContent = 'Strip corners: ' + strip.length + '/4 · Printed polygons: ' + printed.length + ' · Exclusion polygons: ' + exclude.length;
+  byId('status').textContent = 'Primary corners ' + strip.length + '/4 · Secondary corners ' + secondary.length +
+    '/4 · Boundary corners ' + boundary.length + '/4 · Printed polygons ' + printed.length + ' · Exclusion polygons ' + exclude.length;
 }
 
 function reset() {
-  strip = []; printed = []; exclude = []; draft = [];
+  strip = []; secondary = []; boundary = []; printed = []; exclude = []; draft = [];
   drag = null;
   render();
 }
@@ -69,14 +78,15 @@ function position(event) {
 canvas.addEventListener('pointerdown', event => {
   if (!photo || drag) return;
   const point = position(event);
-  const points = region.value === 'strip' ? strip : draft;
+  const selected = nameRegion();
+  const points = selected ?? draft;
   const committed = region.value === 'printed' ? printed : region.value === 'exclude' ? exclude : [];
   const box = canvas.getBoundingClientRect();
   const screen = ({ x, y }) => ({ x: x * box.width, y: y * box.height });
   const nearest = [...points, ...committed.flat()].map(p => ({ p, gap: distance(screen(p), screen(point)) }))
     .sort((a, b) => a.gap - b.gap)[0];
   if (nearest?.gap <= 11) drag = nearest.p;
-  else if (points !== strip || strip.length < 4) {
+  else if (!selected || points.length < 4) {
     drag = point;
     points.push(point);
   }
@@ -91,7 +101,8 @@ canvas.addEventListener('pointermove', event => {
 canvas.addEventListener('lostpointercapture', () => { drag = null; });
 region.addEventListener('change', () => { draft = []; render(); });
 byId('undo').addEventListener('click', () => {
-  if (region.value === 'strip') strip.pop();
+  const selected = nameRegion();
+  if (selected) selected.pop();
   else if (draft.length) draft.pop();
   else (region.value === 'printed' ? printed : exclude).pop();
   render();
@@ -103,12 +114,16 @@ byId('add').addEventListener('click', () => {
   render();
 });
 byId('export').addEventListener('click', () => {
-  const config = { file: '/references/frame.jpg', width: photo.naturalWidth, height: photo.naturalHeight, strip, printed, exclude };
+  const config = {
+    file: '/references/frame.jpg', width: photo.naturalWidth, height: photo.naturalHeight,
+    strip, secondaryStrip: secondary, printed, exclude,
+  };
+  if (boundary.length) config.secondaryBoundary = boundary;
   const blob = new Blob([JSON.stringify(config, null, 2) + '\n'], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'reference-calibration.json';
+  link.download = 'frame-calibration.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });

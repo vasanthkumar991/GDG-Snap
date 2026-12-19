@@ -70,7 +70,7 @@ function fitName(context, name, width, height, minSize) {
       high = size - 1;
     }
   }
-  if (!result) throw new Error('This name will not fit legibly. Adjust the corners or edit the name.');
+  if (!result) throw new Error('This name will not fit legibly. Edit the name or retake the photo closer to the frame.');
   return result;
 }
 
@@ -147,7 +147,7 @@ function compositeLayer(context, bounds, transform, layer, color) {
 
 export function drawProjectedName(context, name, points, imageSize, view, ratio, layout = nameLayout) {
   if (!validQuad(points, imageSize.width, imageSize.height)) {
-    throw new Error('Select four corners of the strip in order, starting at the top left.');
+    throw new Error('The detected name area is invalid. Retake the photo with the full frame visible.');
   }
   const size = quadSize(points);
   const renderedPoints = points.map(({ x, y }) => ({ x: x * view.scaleX + view.x, y: y * view.scaleY + view.y }));
